@@ -11,6 +11,19 @@ odoo.define('base_export_manager.base_export_manager', function(require) {
     var Sidebar = require('web.Sidebar');
     var _t = core._t;
 
+    // The exportable models depend only on the user's groups: ask the server
+    // once per page load instead of once per list view.
+    var export_models_def = null;
+    function fetch_export_models() {
+        if (!export_models_def) {
+            export_models_def = new Model('res.users').call('fetch_export_models', []);
+            export_models_def.fail(function() {
+                export_models_def = null;
+            });
+        }
+        return export_models_def;
+    }
+
     ListView.include({
         /**
          * Instantiate and render the sidebar.
@@ -22,8 +35,11 @@ odoo.define('base_export_manager.base_export_manager', function(require) {
         render_sidebar: function($node) {
             var self = this;
             this._super($node);
-            var Users = new Model('res.users');
-            Users.call('fetch_export_models', []).done(function(export_models){
+            // Lists embedded in forms (x2many) have no sidebar to filter.
+            if (!this.sidebar) {
+                return;
+            }
+            fetch_export_models().done(function(export_models){
                 self.export_models = export_models;
                 self.render_export_enable = jQuery.inArray( self.model, self.export_models );
                     if(self.sidebar && self.sidebar.items && self.sidebar.items.other){

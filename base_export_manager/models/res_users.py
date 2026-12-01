@@ -3,7 +3,7 @@
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl)
 
 
-from odoo import api, models
+from odoo import api, models, tools
 
 
 class ResUsers(models.Model):
@@ -11,6 +11,13 @@ class ResUsers(models.Model):
 
     @api.model
     def fetch_export_models(self):
+        return list(self._fetch_export_models())
+
+    # The result depends only on the user's groups, and the web client asks
+    # for it on every list view. Changing an ir.model.access or the groups of
+    # a user clears the registry cache, so the cached value stays exact.
+    @tools.ormcache('frozenset(self.env.user.groups_id.ids)')
+    def _fetch_export_models(self):
         accessobj = self.env['ir.model.access']
         accessobj_ids = accessobj.search([
             ('perm_export', '=', True),
@@ -18,7 +25,4 @@ class ResUsers(models.Model):
             ('group_id', 'in', self.env.user.groups_id.ids),
             ('group_id', '=', False)
         ])
-        model_names = [
-            access_obj.model_id.model for access_obj in accessobj_ids
-        ]
-        return list(set(model_names))
+        return tuple(set(accessobj_ids.mapped('model_id.model')))
